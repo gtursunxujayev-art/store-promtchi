@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block title %}{{ t('login_title') }} · promtchi{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block main %}
+<section class="page-head"><div class="wrap page-narrow">
+  <h1>{{ t('login_title') }}</h1>
+  <p class="lead">{{ t('login_text') }}</p>
+</div></section>
+<div class="wrap page-narrow" style="padding-bottom:96px">
+  <form class="form-card" method="post" action="{{ url('/login') }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="{{ next }}">
+    {% if err %}<p class="errs" role="alert">{{ t(err) }}</p>{% endif %}
+    <div class="field"><label for="ph">{{ t('phone') }}</label><input id="ph" name="phone" required inputmode="tel" autocomplete="tel" placeholder="{{ t('phone_hint') }}" value="{{ phone or '' }}"></div>
+    <div class="field"><label for="pw">{{ t('password') }}</label><input id="pw" name="password" type="password" required autocomplete="current-password"></div>
+    <button class="btn btn-main btn-wide" type="submit">{{ t('do_login') }}</button>
+    <p class="fine">{{ t('no_account') }} <a href="{{ url('/register') }}{% if next %}?next={{ next | urlencode }}{% endif %}">{{ t('do_register') }}</a></p>
+    <p class="fine"><a href="{{ cfg.contact_telegram }}" target="_blank" rel="noopener">{{ t('forgot') }}</a></p>
+  </form>
+</div>
+{% endblock %}

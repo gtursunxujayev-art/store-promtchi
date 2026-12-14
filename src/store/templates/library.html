@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% set name = loc(p, 'name') %}
+{% block title %}{{ name }} · {{ t('account_title') }}{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block main %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="breadcrumbs"><a href="{{ url('/account') }}">{{ t('account_title') }}</a> <span aria-hidden="true">/</span> <span>{{ name }}</span></nav>
+  <div class="lib">
+    <aside>
+      <h1 style="font-size:28px;line-height:34px">{{ name }}</h1>
+      {% if lessons %}
+      <h2 class="sr-only">{{ t('p_lessons') }}</h2>
+      <ol class="lessons">
+        {% for x in lessons %}<li{% if current and x.id == current.id %} aria-current="true"{% endif %}><a href="{{ url('/library/' ~ p.slug ~ '/lessons/' ~ x.id) }}">{{ loc(x, 'title') }}</a></li>{% endfor %}
+      </ol>
+      {% endif %}
+    </aside>
+    <div>
+      {% if current %}
+        <h2>{{ loc(current, 'title') }}</h2>
+        {% if embed(current.video_url) %}<div class="video"><iframe src="{{ embed(current.video_url) }}" title="{{ loc(current, 'title') }}" allow="fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>{% endif %}
+        {% if loc(current, 'body') %}<div class="prose">{{ paras(loc(current, 'body')) }}</div>{% endif %}
+        {% if current.file_id %}<p><a class="btn btn-ghost" href="/lesson-file/{{ current.id }}">{{ t('lesson_file') }} ↓</a></p>{% endif %}
+      {% elif loc(p, 'description') %}
+        <div class="prose">{{ paras(loc(p, 'description')) }}</div>
+      {% endif %}
+      {% if pfiles %}
+      <h2 style="margin-top:32px">{{ t('p_files') }}</h2>
+      <ul class="files">
+        {% for f in pfiles %}<li><span>{{ f.title }}<small>{{ (sizes.get(f.file_id, 0) / 1048576) | round(1) }} MB</small></span><a class="btn btn-main" href="/download/{{ f.id }}">{{ t('download') }}</a></li>{% endfor %}
+      </ul>
+      {% endif %}
+      <p style="margin-top:32px"><a href="{{ url('/account') }}">← {{ t('back_library') }}</a></p>
+    </div>
+  </div>
+</div>
+{% endblock %}

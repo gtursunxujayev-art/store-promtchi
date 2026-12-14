@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}{{ t('order_title', n=order.id) }} · promtchi{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block main %}
+<section class="page-head"><div class="wrap page-narrow" style="max-width:840px">
+  <h1>{{ t('order_title', n=order.id) }}</h1>
+  {% set cls = 'is-ok' if order.status == 'paid' else ('is-bad' if order.status in ('failed', 'canceled', 'refunded') else '') %}
+  <p class="state {{ cls }}" role="status">{{ t('order_' ~ order.status) }}</p>
+  {% if order.status == 'paid' and items | selectattr('product_id', 'in', products) | list %}
+    {% if products.values() | rejectattr('kind', 'equalto', 'physical') | list %}<div class="ok-box"><b>{{ t('order_digital_ready') }}</b> <a href="{{ url('/account') }}">{{ t('nav_account') }} →</a></div>{% endif %}
+  {% endif %}
+  {% if order.status == 'pending' and order.checkout_url %}<p><a class="btn btn-accent" href="{{ order.checkout_url }}">{{ t('order_pay') }}</a></p>{% endif %}
+</div></section>
+<section class="w-sec" style="padding-top:0;border-bottom:0"><div class="wrap" style="max-width:840px">
+  <table class="tbl">
+    <tbody>
+      {% for i in items %}{% set p = products.get(i.product_id) %}
+      <tr>
+        <td>{% if p and p.kind != 'physical' and order.status == 'paid' %}<a href="{{ url('/library/' ~ p.slug) }}">{{ loc(p, 'name') if p else i.name }}</a>{% else %}{{ loc(p, 'name') if p else i.name }}{% endif %}{% if i.variant_name %} · {{ i.variant_name }}{% endif %}</td>
+        <td class="num">{{ i.qty }} ×</td>
+        <td class="num">{{ price(i.unit_price_uzs) }} {{ t('price_uzs') }}</td>
+      </tr>
+      {% endfor %}
+      {% if order.needs_delivery %}<tr><td>{{ t('cart_delivery') }}</td><td></td><td class="num">{{ price(order.delivery_uzs) }} {{ t('price_uzs') }}</td></tr>{% endif %}
+      <tr><td><b>{{ t('cart_total') }}</b></td><td></td><td class="num"><b>{{ price(order.total_uzs) }} {{ t('price_uzs') }}</b></td></tr>
+    </tbody>
+  </table>
+  {% if order.needs_delivery %}
+  <div class="acc-sec" style="margin-top:32px">
+    <h2>{{ t('order_ship_status') }}</h2>
+    {% if order.fulfillment %}<p class="state {{ 'is-ok' if order.fulfillment in ('shipped', 'delivered') else '' }}">{{ t('ff_' ~ order.fulfillment) }}</p>{% endif %}
+    <p class="muted">{{ order.ship_name }}, {{ order.ship_phone }}<br>{{ order.ship_region }}, {{ order.ship_address }}{% if order.ship_note %}<br>{{ order.ship_note }}{% endif %}</p>
+    {% if order.tracking %}<p>{{ t('tracking') }}: <b>{{ order.tracking }}</b></p>{% endif %}
+  </div>
+  {% endif %}
+  <p class="muted" style="margin-top:24px">{{ datetime(order.created_at) }}</p>
+</div></section>
+{% endblock %}

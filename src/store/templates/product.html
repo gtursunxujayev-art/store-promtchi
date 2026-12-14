@@ -1,0 +1,145 @@
+{% extends 'base.html' %}
+{% set name = loc(p, 'name') %}
+{% block title %}{{ name }} · promtchi{% endblock %}
+{% block description %}{{ loc(p, 'summary') or t('site_description') }}{% endblock %}
+{% block og_image %}{% if p.cover_file_id %}{{ cfg.public_base_url }}{{ media(p.cover_file_id) }}{% else %}{{ cfg.public_base_url }}/static/img/og.png{% endif %}{% endblock %}
+{% block head %}
+<script type="application/ld+json">{{ {
+  "@context": "https://schema.org",
+  "@type": "Product",
+  "name": name,
+  "description": loc(p, 'summary'),
+  "url": cfg.public_base_url ~ path,
+  "brand": {"@type": "Brand", "name": "promtchi"},
+  "offers": {"@type": "Offer", "price": p.price_uzs, "priceCurrency": "UZS", "availability": "https://schema.org/InStock" if available else "https://schema.org/OutOfStock"}
+} | tojson }}</script>
+{% endblock %}
+{% block main %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="breadcrumbs"><a href="{{ url('/') }}#catalog">{{ t('nav_catalog') }}</a> <span aria-hidden="true">/</span>{% if cat %} <span>{{ loc(cat, 'name') }}</span> <span aria-hidden="true">/</span>{% endif %} <span>{{ name }}</span></nav>
+</div>
+
+<section class="w-hero">
+  <div class="wrap w-hero-in">
+    <div class="w-main">
+      {% if images %}
+      <div class="p-gallery">
+        <img class="p-main" data-gallery-main src="{{ media(p.cover_file_id or images[0].file_id) }}" alt="{{ name }}">
+        {% if images | length > 1 %}
+        <div class="p-thumbs">
+          {% for im in images %}<button type="button" data-gallery-thumb="{{ media(im.file_id) }}" aria-pressed="{{ 'true' if im.file_id == (p.cover_file_id or images[0].file_id) else 'false' }}"><img src="{{ media(im.file_id) }}" alt="" loading="lazy"></button>{% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      {% elif p.cover_file_id %}
+      <div class="p-gallery"><img class="p-main" src="{{ media(p.cover_file_id) }}" alt="{{ name }}"></div>
+      {% endif %}
+      <div class="w-id">
+        <span class="card-tags">
+          <span class="tag">{{ t('kind_' ~ p.kind) }}</span>
+          {% if cat %}<span class="tag">{{ loc(cat, 'name') }}</span>{% endif %}
+          {% if how == 'bought' and p.kind != 'physical' %}<span class="tag tag-live">{{ t('owned') }}</span>{% elif how == 'plan' %}<span class="tag tag-live">{{ t('in_plan') }}</span>{% endif %}
+        </span>
+      </div>
+      <h1>{{ name }}</h1>
+      {% if loc(p, 'summary') %}<p class="lead">{{ loc(p, 'summary') }}</p>{% endif %}
+      <nav class="toc" aria-label="{{ name }}">
+        {% if loc(p, 'description') %}<a href="#overview">{{ t('p_overview') }}</a>{% endif %}
+        {% if lines(loc(p, 'features')) %}<a href="#features">{{ t('p_features') }}</a>{% endif %}
+        {% if lessons %}<a href="#lessons">{{ t('p_lessons') }}</a>{% endif %}
+        {% if pfiles %}<a href="#files">{{ t('p_files') }}</a>{% endif %}
+      </nav>
+    </div>
+    <aside class="buy" aria-label="{{ t('price_uzs') }}">
+      {% if added %}<div class="ok-box" role="status"><b>{{ t('added') }}</b> · <a href="{{ url('/cart') }}">{{ t('nav_cart') }} →</a></div>{% endif %}
+      <div class="buy-price">
+        <span class="price">{% if p.price_uzs == 0 %}<b>{{ t('price_free') }}</b>{% else %}<b>{{ price(p.price_uzs) }}</b> {{ t('price_uzs') }}{% endif %}{% if p.old_price_uzs and p.old_price_uzs > p.price_uzs %}<span class="p-old">{{ price(p.old_price_uzs) }}</span>{% endif %}</span>
+      </div>
+      <ul class="buy-facts">
+        {% if p.kind == 'course' and lessons %}<li>{{ t('lessons_n', n=lessons | length) }}</li>{% endif %}
+        {% if pfiles %}<li>{{ t('files_n', n=pfiles | length) }}</li>{% endif %}
+        <li>{{ t(p.kind ~ '_note') }}</li>
+        {% if p.kind == 'physical' and not variants and p.stock is not none and p.stock > 0 %}<li>{{ t('in_stock', n=p.stock) }}</li>{% endif %}
+      </ul>
+      <div class="buy-actions">
+        {% if how and p.kind != 'physical' %}
+          <a class="btn btn-main" href="{{ url('/library/' ~ p.slug) }}">{{ t('open_library') }}</a>
+        {% elif p.kind == 'physical' %}
+          {% if available %}
+          <form class="p-form" method="post" action="{{ url('/cart/add') }}">
+            <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="product" value="{{ p.id }}">
+            <div class="p-row">
+              {% if variants %}
+              <div class="field"><label for="pv">{{ t('variant') }}</label>
+                <select id="pv" name="variant" required>{% for v in variants %}<option value="{{ v.id }}"{% if v.stock is not none and v.stock <= 0 %} disabled{% endif %}>{{ v.name }}{% if v.stock is not none and v.stock <= 0 %} · {{ t('out_of_stock') }}{% endif %}</option>{% endfor %}</select></div>
+              {% else %}<div></div>{% endif %}
+              <div class="field"><label for="pq">{{ t('qty') }}</label><input id="pq" type="number" name="qty" min="1" max="20" value="1" inputmode="numeric"></div>
+            </div>
+            <button class="btn btn-accent btn-wide" type="submit" name="go" value="cart">{{ t('buy_now') }}</button>
+            <button class="btn btn-ghost btn-wide" type="submit">{{ t('add_to_cart') }}</button>
+          </form>
+          {% else %}
+          <p class="warn-box">{{ t('out_of_stock') }}</p>
+          {% endif %}
+        {% else %}
+          <form method="post" action="{{ url('/buy/' ~ p.slug) }}">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button class="btn btn-accent btn-wide" type="submit">{{ t('get_free') if p.price_uzs == 0 else t('buy_now') }}</button>
+          </form>
+          {% if p.price_uzs > 0 %}
+          <form method="post" action="{{ url('/cart/add') }}">
+            <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="product" value="{{ p.id }}">
+            <button class="btn btn-ghost btn-wide" type="submit">{{ t('add_to_cart') }}</button>
+          </form>
+          {% endif %}
+          {% for plan in plans[:2] %}
+          <a class="btn btn-ghost btn-wide" href="{{ url('/plans/' ~ plan.slug) }}">{{ t('in_plan') }}: {{ loc(plan, 'name') }} · {{ price(plan.price_uzs) }} {{ t('price_month') }}</a>
+          {% endfor %}
+        {% endif %}
+      </div>
+      <p class="buy-note">{{ t('secure_note') }}</p>
+    </aside>
+  </div>
+</section>
+
+{% if loc(p, 'description') %}
+<section class="w-sec" id="overview"><div class="wrap narrow"><h2>{{ t('p_overview') }}</h2><div class="prose">{{ paras(loc(p, 'description')) }}</div></div></section>
+{% endif %}
+
+{% if lines(loc(p, 'features')) %}
+<section class="w-sec" id="features"><div class="wrap narrow"><h2>{{ t('p_features') }}</h2>
+  <ul class="ticks">{% for f in lines(loc(p, 'features')) %}<li>{{ f }}</li>{% endfor %}</ul>
+</div></section>
+{% endif %}
+
+{% if lessons %}
+<section class="w-sec" id="lessons"><div class="wrap narrow"><h2>{{ t('p_lessons') }}</h2>
+  {% set pv = lessons | selectattr('is_preview') | first %}
+  {% if pv and embed(pv.video_url) and not how %}
+  <div class="video"><iframe src="{{ embed(pv.video_url) }}" title="{{ loc(pv, 'title') }}" loading="lazy" allow="fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+  {% endif %}
+  <ol class="lessons">
+    {% for x in lessons %}<li>{% if how %}<a href="{{ url('/library/' ~ p.slug ~ '/lessons/' ~ x.id) }}">{{ loc(x, 'title') }}</a>{% else %}<span>{{ loc(x, 'title') }}</span>{% endif %}{% if x.is_preview %}<span class="s-pill is-teal">{{ t('preview') }}</span>{% endif %}</li>{% endfor %}
+  </ol>
+</div></section>
+{% endif %}
+
+{% if pfiles %}
+<section class="w-sec" id="files"><div class="wrap narrow"><h2>{{ t('p_files') }}</h2>
+  <ul class="ticks">{% for f in pfiles %}<li>{{ f.title }}</li>{% endfor %}</ul>
+</div></section>
+{% endif %}
+
+{% if plans %}
+<section class="w-sec"><div class="wrap"><h2>{{ t('p_included') }}</h2>
+  {% include 'partials/plans.html' %}
+</div></section>
+{% endif %}
+
+{% if related %}
+<section class="w-sec related" aria-labelledby="rel-h"><div class="wrap">
+  <h2 id="rel-h">{{ t('p_related') }}</h2>
+  <div class="s-grid">{% for p in related %}{% include 'partials/card.html' %}{% endfor %}</div>
+</div></section>
+{% endif %}
+{% endblock %}

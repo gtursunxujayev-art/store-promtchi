@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block title %}{{ t('plans_title') }} · promtchi{% endblock %}
+{% block main %}
+<section class="page-head"><div class="wrap">
+  <h1>{{ t('plans_title') }}</h1>
+  <p class="lead">{{ t('plans_text') }}</p>
+</div></section>
+<section class="w-sec" style="border-bottom:0;padding-top:0"><div class="wrap">
+  {% if plans %}{% include 'partials/plans.html' %}{% else %}<p class="h-empty">{{ t('no_plans') }}</p>{% endif %}
+  <p class="buy-note" style="margin-top:24px">{{ t('plan_note') }}</p>
+</div></section>
+{% endblock %}

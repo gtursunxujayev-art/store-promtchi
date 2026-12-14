@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block title %}{{ t('support_title') }} · promtchi{% endblock %}
+{% block main %}
+<section class="page-head"><div class="wrap narrow">
+  <h1>{{ t('support_title') }}</h1>
+  <p class="lead">{{ t('support_text') }}</p>
+</div></section>
+<section class="w-sec" style="padding-top:0;border-bottom:0"><div class="wrap narrow">
+  <ul class="files">
+    <li><span>Telegram</span><a class="btn btn-main" href="{{ cfg.contact_telegram }}" target="_blank" rel="noopener">@promtchiadmin</a></li>
+    <li><span>{{ t('phone') }}</span><a class="btn btn-ghost" href="tel:{{ cfg.contact_phone }}">{{ cfg.contact_phone_display }}</a></li>
+    <li><span>Email</span><a class="btn btn-ghost" href="mailto:{{ cfg.contact_email }}">{{ cfg.contact_email }}</a></li>
+  </ul>
+  <p class="muted" style="margin-top:24px">{{ t('forgot') }}</p>
+</div></section>
+{% endblock %}

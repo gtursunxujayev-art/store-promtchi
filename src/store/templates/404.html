@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block title %}{{ t('nf_title') }} · promtchi{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block main %}
+<section class="nf"><div class="wrap">
+  <div class="nf-code">404</div>
+  <h1>{{ t('nf_title') }}</h1>
+  <p class="lead">{{ t('nf_text') }}</p>
+  <a class="btn btn-main" href="{{ url('/') }}#catalog">{{ t('nf_cta') }}</a>
+</div></section>
+{% endblock %}

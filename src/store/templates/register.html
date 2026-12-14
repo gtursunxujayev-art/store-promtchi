@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block title %}{{ t('register_title') }} · promtchi{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block main %}
+<section class="page-head"><div class="wrap page-narrow">
+  <h1>{{ t('register_title') }}</h1>
+  <p class="lead">{{ t('register_text') }}</p>
+</div></section>
+<div class="wrap page-narrow" style="padding-bottom:96px">
+  <form class="form-card" method="post" action="{{ url('/register') }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="{{ next }}">
+    {% if errs %}<ul class="errs" role="alert">{% for e in errs %}<li>{{ t(e) }}</li>{% endfor %}</ul>{% endif %}
+    <div class="field"><label for="nm">{{ t('name') }}</label><input id="nm" name="name" required maxlength="120" autocomplete="name" value="{{ values.name or '' }}"></div>
+    <div class="field"><label for="ph">{{ t('phone') }}</label><input id="ph" name="phone" required inputmode="tel" autocomplete="tel" placeholder="{{ t('phone_hint') }}" value="{{ values.phone or '' }}"></div>
+    <div class="field"><label for="em">{{ t('email') }}</label><input id="em" name="email" type="email" maxlength="255" autocomplete="email" value="{{ values.email or '' }}"></div>
+    <div class="field"><label for="pw">{{ t('password') }}</label><input id="pw" name="password" type="password" required minlength="8" autocomplete="new-password"><small>{{ t('password_hint') }}</small></div>
+    <div class="field"><label for="pw2">{{ t('password2') }}</label><input id="pw2" name="password2" type="password" required minlength="8" autocomplete="new-password"></div>
+    <button class="btn btn-main btn-wide" type="submit">{{ t('do_register') }}</button>
+    <p class="fine">{{ t('have_account') }} <a href="{{ url('/login') }}{% if next %}?next={{ next | urlencode }}{% endif %}">{{ t('do_login') }}</a></p>
+    <p class="fine"><a href="{{ url('/terms') }}">{{ t('terms_title') }}</a> · <a href="{{ url('/privacy') }}">{{ t('privacy_title') }}</a></p>
+  </form>
+</div>
+{% endblock %}

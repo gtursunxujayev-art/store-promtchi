@@ -1,0 +1,72 @@
+{% extends 'base.html' %}
+{% block main %}
+<div class="wrap h-hero">
+  <div>
+    <h1 class="h-rise">{{ t('home_title') }}<span class="h-cur" aria-hidden="true"></span></h1>
+    <p class="h-lede h-rise h-d1">{{ t('home_text') }}</p>
+    <div class="h-ctas h-rise h-d2">
+      <a class="btn btn-accent" href="#catalog">{{ t('home_cta') }} <span class="h-ar" aria-hidden="true">→</span></a>
+      {% if plans %}<a class="btn btn-ghost" href="{{ url('/plans') }}">{{ t('home_cta2') }}</a>{% endif %}
+    </div>
+    <ul class="h-facts h-rise h-d3">
+      <li>{{ t('fact_instant') }}</li>
+      <li>{{ t('fact_cards') }}</li>
+      <li>{{ t('fact_lib') }}</li>
+    </ul>
+  </div>
+  <div class="h-rise h-d4">
+    <div class="s-shelf">
+      {% if cat_list %}
+      {% for c in cat_list[:3] %}
+      <a class="s-tile" href="#catalog" data-cat-link="{{ c.id }}"><i aria-hidden="true">{{ monogram(loc(c, 'name')) }}</i><div><b>{{ loc(c, 'name') }}</b><br><span>{{ products | selectattr('category_id', 'equalto', c.id) | list | length }}</span></div></a>
+      {% endfor %}
+      {% else %}
+      {% for k in kinds[:3] %}
+      <a class="s-tile" href="#catalog" data-pick-kind="{{ k }}"><i aria-hidden="true">{{ monogram(t('kind_' ~ k)) }}</i><div><b>{{ t('kind_' ~ k) }}</b><br><span>{{ products | selectattr('kind', 'equalto', k) | list | length }}</span></div></a>
+      {% endfor %}
+      {% endif %}
+      <a class="s-tile is-accent" href="{{ url('/plans') }}"><i aria-hidden="true">∞</i><div><b>{{ t('nav_plans') }}</b><br><span>{% if plans %}{{ t('plan_all') if plans | selectattr('includes_all') | list else t('plans_title') }}{% else %}{{ t('no_plans') }}{% endif %}</span></div></a>
+    </div>
+  </div>
+</div>
+
+<section class="h-sec h-cat" id="catalog" aria-labelledby="catalog-h">
+  <div class="wrap">
+    <div class="h-shead"><h2 id="catalog-h">{{ t('catalog_title') }}</h2><p>{{ t('catalog_text') }}</p></div>
+    {% if products %}
+    <div class="h-ctrl">
+      <div class="h-fld h-q"><label class="sr-only" for="h-q">{{ t('search_label') }}</label><input id="h-q" type="search" data-search placeholder="{{ t('search_placeholder') }}" autocomplete="off"></div>
+      <div class="h-fld"><label class="sr-only" for="h-c">{{ t('filter_cat') }}</label>
+        <select id="h-c" data-f-cat><option value="">{{ t('filter_cat') }}</option>
+          {% for c in cat_list %}<option value="{{ c.id }}">{{ loc(c, 'name') }}</option>{% endfor %}
+        </select></div>
+      <div class="h-fld"><label class="sr-only" for="h-k">{{ t('filter_kind') }}</label>
+        <select id="h-k" data-f-kind><option value="">{{ t('filter_kind') }}</option>
+          {% for k in kinds %}<option value="{{ k }}">{{ t('kind_' ~ k) }}</option>{% endfor %}
+        </select></div>
+      <div class="h-fld"><label class="sr-only" for="h-o">{{ t('sort_label') }}</label>
+        <select id="h-o" data-f-sort><option value="def">{{ t('sort_default') }}</option><option value="price">{{ t('sort_price') }}</option><option value="name">{{ t('sort_name') }}</option></select></div>
+    </div>
+    <div class="h-meta"><span aria-live="polite">{{ t('found') }}: <b data-count>{{ products | length }}</b></span></div>
+    <div class="s-grid" data-grid>
+      {% for p in products %}{% include 'partials/card.html' %}{% endfor %}
+    </div>
+    <div class="h-empty" data-empty hidden>
+      <p>{{ t('empty') }}</p>
+      <button type="button" class="btn btn-ghost" data-reset>{{ t('reset') }}</button>
+    </div>
+    {% else %}
+    <p class="h-empty">{{ t('no_products') }}</p>
+    {% endif %}
+  </div>
+</section>
+
+{% if plans %}
+<section class="h-sec" aria-labelledby="plans-h">
+  <div class="wrap">
+    <div class="h-shead"><h2 id="plans-h">{{ t('plans_title') }}</h2><p>{{ t('plans_text') }}</p></div>
+    {% include 'partials/plans.html' %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ t('site_title') }}{% endblock %}</title>
+<meta name="description" content="{% block description %}{{ t('site_description') }}{% endblock %}">
+<link rel="canonical" href="{{ cfg.public_base_url }}{{ path }}">
+{% for l, href in alternates.items() %}<link rel="alternate" hreflang="{{ l }}" href="{{ cfg.public_base_url }}{{ href }}">
+{% endfor %}<link rel="alternate" hreflang="x-default" href="{{ cfg.public_base_url }}{{ alternates['uz'] }}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{ self.title() }}">
+<meta property="og:description" content="{{ self.description() }}">
+<meta property="og:url" content="{{ cfg.public_base_url }}{{ path }}">
+<meta property="og:image" content="{% block og_image %}{{ cfg.public_base_url }}/static/img/og.png{% endblock %}">
+<meta name="theme-color" content="#0D1117">
+{% block robots %}{% endblock %}
+<link rel="icon" href="/static/favicon.ico" sizes="any">
+<link rel="icon" href="/static/img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/img/apple-touch-icon.png">
+<link rel="preload" href="/static/fonts/Outfit.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="{{ asset('/static/css/site.css') }}">
+<link rel="stylesheet" href="{{ asset('/static/css/home.css') }}">
+<link rel="stylesheet" href="{{ asset('/static/css/store.css') }}">
+{% block head %}{% endblock %}
+</head>
+<body class="page-{{ page }}">
+<a class="skip" href="#main">{{ t('skip') }}</a>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="logo" href="{{ url('/') }}" aria-label="promtchi">
+      <img src="/static/img/logo.svg" alt="promtchi" width="150" height="30">
+      <span class="logo-sub">{{ t('logo_sub') }}</span>
+    </a>
+    <nav class="nav" aria-label="main">
+      <a href="{{ url('/') }}#catalog"{% if page in ('index', 'product') %} aria-current="page"{% endif %}>{{ t('nav_catalog') }}</a>
+      <a href="{{ url('/plans') }}"{% if page in ('plans', 'plan') %} aria-current="page"{% endif %}>{{ t('nav_plans') }}</a>
+      <a class="nav-cart" href="{{ url('/cart') }}"{% if page == 'cart' %} aria-current="page"{% endif %}>{{ t('nav_cart') }}{% if cart_count %}<span class="badge" aria-label="{{ cart_count }}">{{ cart_count }}</span>{% endif %}</a>
+      {% if buyer %}
+      <a class="nav-acc" href="{{ url('/account') }}"{% if page in ('account', 'library') %} aria-current="page"{% endif %}>{{ t('nav_account') }}</a>
+      {% else %}
+      <a class="nav-acc" href="{{ url('/login') }}"{% if page in ('login', 'register') %} aria-current="page"{% endif %}>{{ t('nav_login') }}</a>
+      {% endif %}
+    </nav>
+    <div class="langs" role="group" aria-label="language">
+      {% for l in langs %}<a href="{{ alternates[l] }}" hreflang="{{ l }}" lang="{{ l }}"{% if l == lang %} aria-current="true"{% endif %}>{{ l | upper }}</a>{% endfor %}
+    </div>
+  </div>
+</header>
+
+<main id="main">
+{% block main %}{% endblock %}
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <div class="foot-brand">
+      <img src="/static/img/logo.svg" alt="promtchi" width="132" height="26">
+      <p>{{ t('foot_tagline') }}</p>
+    </div>
+    <div class="foot-col">
+      <b>{{ t('foot_store') }}</b>
+      <a href="{{ url('/') }}#catalog">{{ t('nav_catalog') }}</a>
+      <a href="{{ url('/plans') }}">{{ t('nav_plans') }}</a>
+      <a href="{{ cfg.widgets_site_url }}">{{ t('foot_widgets') }}</a>
+      <a href="{{ cfg.main_site_url }}">promtchi.uz</a>
+    </div>
+    <div class="foot-col">
+      <b>{{ t('foot_legal') }}</b>
+      <a href="{{ url('/support') }}">{{ t('nav_support') }}</a>
+      <a href="{{ url('/terms') }}">{{ t('terms_title') }}</a>
+      <a href="{{ url('/privacy') }}">{{ t('privacy_title') }}</a>
+    </div>
+    <div class="foot-col">
+      <b>{{ t('foot_contacts') }}</b>
+      <a href="{{ cfg.contact_telegram }}" rel="noopener" target="_blank">Telegram</a>
+      <a href="tel:{{ cfg.contact_phone }}">{{ cfg.contact_phone_display }}</a>
+      <a href="mailto:{{ cfg.contact_email }}">{{ cfg.contact_email }}</a>
+      <a href="{{ cfg.contact_instagram }}" rel="noopener" target="_blank">Instagram</a>
+    </div>
+  </div>
+  <div class="wrap foot-legal">© {{ year }} promtchi. {{ t('foot_rights') }}</div>
+</footer>
+<script src="{{ asset('/static/js/store.js') }}" defer></script>
+</body>
+</html>
