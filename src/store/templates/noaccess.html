@@ -1,0 +1,8 @@
+{% extends 'base.html' %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block main %}
+<section class="nf"><div class="wrap">
+  <h1>{{ t('no_access') }}</h1>
+  <p><a class="btn btn-main" href="{{ url('/p/' ~ slug) }}">{{ t('more') }}</a> <a class="btn btn-ghost" href="{{ url('/account') }}">{{ t('back_library') }}</a></p>
+</div></section>
+{% endblock %}

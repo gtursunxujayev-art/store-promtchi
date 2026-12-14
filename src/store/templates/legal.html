@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block title %}{{ doc.title }} · promtchi{% endblock %}
+{% block description %}{{ doc.lead }}{% endblock %}
+{% block main %}
+<section class="page-head"><div class="wrap narrow">
+  <h1>{{ doc.title }}</h1>
+  <p class="lead">{{ doc.lead }}</p>
+</div></section>
+<section class="w-sec legal" style="padding-top:0;border-bottom:0"><div class="wrap narrow">
+  {% for h, ps in doc.sections %}
+  <h2>{{ h }}</h2>
+  {% for para in ps %}<p>{{ para }}</p>{% endfor %}
+  {% endfor %}
+  <h2>{{ 'Реквизиты' if lang == 'ru' else 'Rekvizitlar' }}</h2>
+  <dl class="operator">
+    <dt>{{ 'Наименование' if lang == 'ru' else 'Nomi' }}</dt><dd>{{ operator }}</dd>
+    <dt>{{ 'Регистрация' if lang == 'ru' else 'Röyxat raqami' }}</dt><dd>{{ details.reg }}</dd>
+    <dt>{{ 'ИНН (STIR)' if lang == 'ru' else 'STIR' }}</dt><dd>{{ details.tin }}</dd>
+    <dt>{{ 'Адрес' if lang == 'ru' else 'Manzil' }}</dt><dd>{{ details.address[lang] }}</dd>
+    <dt>{{ 'Контакты' if lang == 'ru' else 'Aloqa' }}</dt><dd>{{ cfg.contact_phone_display }}, {{ cfg.contact_email }}</dd>
+  </dl>
+</div></section>
+{% endblock %}

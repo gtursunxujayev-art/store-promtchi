@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+{% block title %}{{ t('cart_title') }} · promtchi{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block main %}
+<section class="page-head"><div class="wrap"><h1>{{ t('cart_title') }}</h1></div></section>
+<div class="wrap">
+  {% if err %}<p class="warn-box" role="alert">{{ t(err) }}</p>{% endif %}
+  {% if not lines %}
+  <p class="muted">{{ t('cart_empty') }}</p>
+  <p><a class="btn btn-main" href="{{ url('/') }}#catalog">{{ t('nf_cta') }}</a></p>
+  <div style="height:96px"></div>
+  {% else %}
+  <div class="cart">
+    <form method="post" action="{{ url('/cart/update') }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <ul class="cart-lines">
+        {% for ln in lines %}{% set p = ln.product %}
+        <li class="cart-line">
+          <a class="s-cover" href="{{ url('/p/' ~ p.slug) }}" tabindex="-1" aria-hidden="true">{% if p.cover_file_id %}<img src="{{ media(p.cover_file_id) }}" alt="">{% else %}<span class="s-mono">{{ monogram(loc(p, 'name')) }}</span>{% endif %}</a>
+          <div>
+            <h3><a href="{{ url('/p/' ~ p.slug) }}">{{ loc(p, 'name') }}</a></h3>
+            <small>{{ t('kind_' ~ p.kind) }}{% if ln.variant %} · {{ ln.variant.name }}{% endif %}</small>
+            {% if ln.owned %}<small class="ok-box" style="margin:8px 0 0;padding:8px 12px">{{ t('cart_have') }}</small>{% endif %}
+            {% if ln.short is not none %}<small class="warn-box" style="margin:8px 0 0;padding:8px 12px">{{ t('cart_stock', n=ln.short) }}</small>{% endif %}
+            <div class="cart-ctl">
+              {% if p.kind == 'physical' %}<label class="sr-only" for="q{{ loop.index0 }}">{{ t('qty') }}</label><input id="q{{ loop.index0 }}" type="number" name="q{{ loop.index0 }}" min="1" max="20" value="{{ ln.qty }}" inputmode="numeric"><button class="linkish" type="submit">{{ t('cart_update') }}</button>{% endif %}
+              <button class="linkish" type="submit" name="remove" value="{{ loop.index0 }}">{{ t('cart_remove') }}</button>
+            </div>
+          </div>
+          <div class="s-price">{% if ln.owned %}<span>–</span>{% elif ln.total == 0 %}<b>{{ t('price_free') }}</b>{% else %}<b>{{ price(ln.total) }}</b> <span>{{ t('price_uzs') }}</span>{% endif %}</div>
+        </li>
+        {% endfor %}
+      </ul>
+    </form>
+    <aside class="buy">
+      <form class="sum" method="post" action="{{ url('/checkout') }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        {% if needs_delivery %}
+        <h2 style="font-size:20px;line-height:28px;margin:0">{{ t('ship_title') }}</h2>
+        {% if delivery_note %}<p class="muted" style="margin:0;font-size:14px">{{ delivery_note }}</p>{% endif %}
+        <div class="field"><label for="sn">{{ t('ship_name') }}</label><input id="sn" name="ship_name" required maxlength="120" value="{{ buyer.name if buyer else '' }}" autocomplete="name"></div>
+        <div class="field"><label for="sp">{{ t('ship_phone') }}</label><input id="sp" name="ship_phone" required inputmode="tel" placeholder="{{ t('phone_hint') }}" value="{{ buyer.phone if buyer else '' }}" autocomplete="tel"></div>
+        <div class="field"><label for="sr">{{ t('ship_region') }}</label><input id="sr" name="ship_region" required maxlength="80" autocomplete="address-level1"></div>
+        <div class="field"><label for="sa">{{ t('ship_address') }}</label><input id="sa" name="ship_address" required maxlength="500" autocomplete="street-address"></div>
+        <div class="field"><label for="so">{{ t('ship_note') }}</label><input id="so" name="ship_note" maxlength="500"></div>
+        {% endif %}
+        <div class="sum-row"><span>{{ t('cart_items') }}</span><b>{{ price(items_total) }} {{ t('price_uzs') }}</b></div>
+        {% if needs_delivery %}<div class="sum-row"><span>{{ t('cart_delivery') }}</span><b>{{ price(fee) if fee else t('price_free') }}{% if fee %} {{ t('price_uzs') }}{% endif %}</b></div>{% endif %}
+        <div class="sum-row sum-total"><span>{{ t('cart_total') }}</span><b>{{ price(total) }} {{ t('price_uzs') }}</b></div>
+        {% if buyer %}
+          {% if total > 0 and not payments_ready %}
+          <p class="warn-box">{{ t('payments_off') }}</p>
+          <a class="btn btn-main btn-wide" href="{{ cfg.contact_telegram }}" target="_blank" rel="noopener">Telegram</a>
+          {% else %}
+          <button class="btn btn-accent btn-wide" type="submit">{{ t('checkout') if total > 0 else t('get_free') }}</button>
+          {% endif %}
+        {% else %}
+          <p class="muted" style="margin:0">{{ t('checkout_login') }}</p>
+          <a class="btn btn-accent btn-wide" href="{{ url('/login') }}?next={{ url('/cart') | urlencode }}">{{ t('nav_login') }}</a>
+          <a class="btn btn-ghost btn-wide" href="{{ url('/register') }}?next={{ url('/cart') | urlencode }}">{{ t('do_register') }}</a>
+        {% endif %}
+        <p class="fine">{{ t('secure_note') }}</p>
+      </form>
+    </aside>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

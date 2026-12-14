@@ -1,0 +1,25 @@
+{# A product card. Needs p, cats, extras, acc. #}
+{% set name = loc(p, 'name') %}
+{% set cat = cats.get(p.category_id) %}
+{% set how = acc.how(p) if acc and p.kind != 'physical' else None %}
+<article class="s-card" data-item data-cat="{{ p.category_id or '' }}" data-kind="{{ p.kind }}" data-price="{{ p.price_uzs }}" data-name="{{ name }}" data-search="{{ (p.name_uz ~ ' ' ~ (p.name_ru or '') ~ ' ' ~ loc(p, 'summary') ~ ' ' ~ (loc(cat, 'name') if cat else '') ~ ' ' ~ t('kind_' ~ p.kind)) | lower }}">
+  <a class="s-cover" href="{{ url('/p/' ~ p.slug) }}" tabindex="-1" aria-hidden="true">
+    {% if p.cover_file_id %}<img src="{{ media(p.cover_file_id) }}" alt="" loading="lazy">{% else %}<span class="s-mono">{{ monogram(name) }}</span>{% endif %}
+  </a>
+  <div class="s-body">
+    <div class="s-meta">
+      <span class="s-pill">{{ loc(cat, 'name') if cat else t('kind_' ~ p.kind) }}</span>
+      {% if p.kind == 'course' and extras.lessons.get(p.id) %}<span>· {{ t('lessons_n', n=extras.lessons[p.id]) }}</span>{% endif %}
+      {% if how == 'bought' %}<span class="s-pill is-teal">{{ t('owned') }}</span>{% elif how == 'plan' %}<span class="s-pill is-teal">{{ t('in_plan') }}</span>{% endif %}
+    </div>
+    <h3><a href="{{ url('/p/' ~ p.slug) }}">{{ name }}</a></h3>
+    {% if loc(p, 'summary') %}<p>{{ loc(p, 'summary') }}</p>{% endif %}
+    <div class="s-foot">
+      <div class="s-price">
+        {% if p.old_price_uzs and p.old_price_uzs > p.price_uzs %}<s>{{ price(p.old_price_uzs) }} {{ t('price_uzs') }}</s>{% endif %}
+        {% if p.price_uzs == 0 %}<b>{{ t('price_free') }}</b>{% else %}<b>{{ price(p.price_uzs) }}</b> <span>{{ t('price_uzs') }}</span>{% endif %}
+      </div>
+      {% if how %}<a class="btn btn-ghost" href="{{ url('/library/' ~ p.slug) }}">{{ t('lib_open') }}</a>{% else %}<a class="btn btn-ghost" href="{{ url('/p/' ~ p.slug) }}">{{ t('more') }}</a>{% endif %}
+    </div>
+  </div>
+</article>

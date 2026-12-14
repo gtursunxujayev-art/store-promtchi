@@ -1,0 +1,42 @@
+{% extends 'base.html' %}
+{% set name = loc(plan, 'name') %}
+{% block title %}{{ name }} · {{ t('plans_title') }} · promtchi{% endblock %}
+{% block description %}{{ loc(plan, 'summary') or t('plans_text') }}{% endblock %}
+{% block main %}
+<div class="wrap">
+  <nav class="crumbs" aria-label="breadcrumbs"><a href="{{ url('/plans') }}">{{ t('nav_plans') }}</a> <span aria-hidden="true">/</span> <span>{{ name }}</span></nav>
+</div>
+<section class="w-hero">
+  <div class="wrap w-hero-in">
+    <div class="w-main">
+      <h1>{{ name }}</h1>
+      {% if loc(plan, 'summary') %}<p class="lead">{{ loc(plan, 'summary') }}</p>{% endif %}
+      {% if loc(plan, 'description') %}<div class="prose" style="margin-top:24px">{{ paras(loc(plan, 'description')) }}</div>{% endif %}
+    </div>
+    <aside class="buy">
+      {% if err %}<p class="warn-box" role="alert">{{ t(err) }}</p>{% endif %}
+      <div class="buy-price"><span class="price"><b>{{ price(plan.price_uzs) }}</b> {{ t('price_month') }}</span></div>
+      <ul class="buy-facts">
+        <li>{{ t('plan_all') if plan.includes_all else t('plan_n', n=products | length) }}</li>
+        <li>{{ t('plan_note') }}</li>
+      </ul>
+      <div class="buy-actions">
+        {% if mine_renewing %}
+          <a class="btn btn-main" href="{{ url('/account') }}">{{ t('subscribed') }}</a>
+        {% elif plan.payment_price_id %}
+          <form method="post" action="{{ url('/plans/' ~ plan.slug ~ '/subscribe') }}" class="p-form">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <label class="consent"><input type="checkbox" name="consent" value="1" required><span>{{ t('plan_consent') }}</span></label>
+            <button class="btn btn-accent btn-wide" type="submit">{{ t('sub_resume') if mine and mine_open else t('subscribe') }}</button>
+          </form>
+        {% endif %}
+      </div>
+      <p class="buy-note">{{ t('secure_note') }}</p>
+    </aside>
+  </div>
+</section>
+<section class="w-sec related"><div class="wrap">
+  <h2>{{ t('plan_includes') }}</h2>
+  {% if products %}<div class="s-grid">{% for p in products %}{% include 'partials/card.html' %}{% endfor %}</div>{% else %}<p class="muted">{{ t('no_products') }}</p>{% endif %}
+</div></section>
+{% endblock %}

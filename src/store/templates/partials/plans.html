@@ -1,0 +1,15 @@
+<div class="plans">
+  {% for plan in plans %}
+  <article class="plan{{ ' is-all' if plan.includes_all }}">
+    <h3><a href="{{ url('/plans/' ~ plan.slug) }}">{{ loc(plan, 'name') }}</a></h3>
+    {% if loc(plan, 'summary') %}<p class="muted">{{ loc(plan, 'summary') }}</p>{% endif %}
+    <div class="s-price"><b>{{ price(plan.price_uzs) }}</b> <span>{{ t('price_month') }}</span></div>
+    <ul class="buy-facts" style="margin:0"><li>{{ t('plan_all') if plan.includes_all else t('plan_n', n=plan_counts.get(plan.id, 0)) }}</li></ul>
+    {% if acc and plan.id in acc.open_plans %}
+    <a class="btn btn-ghost" href="{{ url('/account') }}">{{ t('subscribed') }}</a>
+    {% else %}
+    <a class="btn btn-main" href="{{ url('/plans/' ~ plan.slug) }}">{{ t('subscribe') }}</a>
+    {% endif %}
+  </article>
+  {% endfor %}
+</div>

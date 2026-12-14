@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+{% block title %}{{ t('account_title') }} · promtchi{% endblock %}
+{% block robots %}<meta name="robots" content="noindex">{% endblock %}
+{% block main %}
+<section class="page-head"><div class="wrap">
+  <h1>{{ t('account_title') }}</h1>
+  <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+    <p class="lead" style="margin:0">{{ t('account_hello', name=buyer.name) }} · {{ buyer.phone }}</p>
+    <form method="post" action="{{ url('/logout') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="linkish" type="submit">{{ t('logout') }}</button></form>
+  </div>
+</div></section>
+<div class="wrap" style="padding-bottom:96px">
+  {% if msg == 'started' %}<p class="ok-box" role="status">{{ t('sub_started') }}</p>{% elif msg == 'canceled' %}<p class="ok-box" role="status">{{ t('sub_canceled_ok') }}</p>{% elif msg == 'cancel_failed' %}<p class="warn-box" role="alert">{{ t('pay_error') }}</p>{% endif %}
+
+  <section class="acc-sec" aria-labelledby="lib-h">
+    <h2 id="lib-h">{{ t('lib_items') }}</h2>
+    {% if items %}
+    <div class="s-grid">
+      {% for p in items %}{% include 'partials/card.html' %}{% endfor %}
+    </div>
+    {% else %}
+    <p class="muted">{{ t('lib_empty') }}</p>
+    <a class="btn btn-main" href="{{ url('/') }}#catalog">{{ t('nf_cta') }}</a>
+    {% endif %}
+  </section>
+
+  {% if subs %}
+  <section class="acc-sec" aria-labelledby="subs-h">
+    <h2 id="subs-h">{{ t('lib_subs') }}</h2>
+    <div class="subs">
+      {% for s in subs %}{% set plan = plans.get(s.plan_id) %}
+      <div class="sub-row">
+        <div>
+          <b>{% if plan %}<a href="{{ url('/plans/' ~ plan.slug) }}" style="color:inherit">{{ loc(plan, 'name') }}</a>{% endif %}</b>
+          <small>{{ t('sub_' ~ s.status) }}{% if sub_open(s) %} · {{ t('sub_until', date=date(s.current_period_end)) }}{% endif %}{% if s.amount_uzs %} · {{ price(s.amount_uzs) }} {{ t('price_month') }}{% endif %}</small>
+        </div>
+        {% if s.status in ('active', 'past_due') %}
+        <form method="post" action="{{ url('/account/subscriptions/' ~ s.id ~ '/cancel') }}" data-confirm="{{ t('sub_cancel_confirm') }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn btn-ghost" type="submit">{{ t('sub_cancel') }}</button>
+        </form>
+        {% elif plan and plan.status == 'live' and s.status in ('canceled', 'suspended', 'incomplete_expired') %}
+        <a class="btn btn-ghost" href="{{ url('/plans/' ~ plan.slug) }}">{{ t('sub_resume') }}</a>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if orders %}
+  <section class="acc-sec" aria-labelledby="ord-h">
+    <h2 id="ord-h">{{ t('lib_orders') }}</h2>
+    <table class="tbl">
+      <tbody>
+        {% for o in orders %}
+        <tr>
+          <td><a href="{{ url('/orders/' ~ o.id) }}">#{{ o.id }}</a></td>
+          <td>{{ date(o.created_at) }}</td>
+          <td><span class="state {{ 'is-ok' if o.status == 'paid' else 'is-bad' }}">{{ t('st_' ~ o.status) }}</span>{% if o.fulfillment %} · {{ t('ff_' ~ o.fulfillment) }}{% endif %}</td>
+          <td class="num">{{ price(o.total_uzs) }} {{ t('price_uzs') }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}
