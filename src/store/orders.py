@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import AuditLog, Buyer, Order, OrderItem, Plan, Product, Subscription, Variant, utcnow
+from .payments import PaymentError
 
 log = logging.getLogger("store.orders")
 
@@ -62,6 +63,18 @@ async def mark_paid(session: AsyncSession, order: Order, payment_id: str | None)
     return True
 
 
+def test_flag(obj: dict[str, Any]) -> bool | None:
+    """The payment service's `test` marker on an object, or None when it does not say."""
+    value = obj.get("test")
+    return value if isinstance(value, bool) else None
+
+
+def note_test(row: Order | Subscription, obj: dict[str, Any]) -> None:
+    flag = test_flag(obj)
+    if flag is not None:
+        row.test = flag
+
+
 def mark_closed(order: Order, status: str) -> bool:
     """pending -> canceled or failed. A paid order is never closed this way."""
     if order.status != "pending":
@@ -72,6 +85,7 @@ def mark_closed(order: Order, status: str) -> bool:
 
 async def apply_checkout(session: AsyncSession, order: Order, cs: dict[str, Any]) -> None:
     """Bring an order in line with its checkout session as the payment service reports it."""
+    note_test(order, cs)
     status = cs.get("status")
     if status == "completed":
         await mark_paid(session, order, cs.get("payment_id"))
@@ -115,6 +129,7 @@ async def apply_subscription(session: AsyncSession, obj: dict[str, Any]) -> Subs
         sub = Subscription(buyer_id=buyer.id, plan_id=plan.id, payment_subscription_id=sub_id)
         session.add(sub)
     before = sub.status
+    note_test(sub, obj)
     sub.status = str(obj.get("status") or sub.status or "incomplete")
     amount = obj.get("amount")
     if isinstance(amount, int):
@@ -127,3 +142,57 @@ async def apply_subscription(session: AsyncSession, obj: dict[str, Any]) -> Subs
     if before != sub.status:
         audit(session, "subscription." + sub.status, sub_id, buyer_id=sub.buyer_id)
     return sub
+
+
+async def resolve_unknown_tests(svc: Any, limit: int = 100) -> int:
+    """Ask the payment service whether paid orders and subscriptions with no test marker yet
+    were test payments. Returns how many got an answer. Safe to run again and again."""
+    done = 0
+    async with svc.maker() as session:
+        orders = (
+            await session.scalars(
+                select(Order)
+                .where(
+                    Order.test.is_(None),
+                    Order.status.in_(("paid", "refunded")),
+                    Order.checkout_session_id.is_not(None),
+                )
+                .limit(limit)
+            )
+        ).all()
+        subs = (
+            await session.scalars(
+                select(Subscription).where(Subscription.test.is_(None)).limit(limit)
+            )
+        ).all()
+    for order in orders:
+        try:
+            cs = await svc.payments.checkout(order.checkout_session_id)
+        except PaymentError as exc:
+            log.warning("test marker of order %s: %s", order.id, exc)
+            continue
+        flag = test_flag(cs)
+        if flag is None:
+            return done  # the payment service does not report it (yet): try later
+        async with svc.maker() as session:
+            row = await session.get(Order, order.id)
+            if row is not None and row.test is None:
+                row.test = flag
+                await session.commit()
+                done += 1
+    for sub in subs:
+        try:
+            obj = await svc.payments.subscription(sub.payment_subscription_id)
+        except PaymentError as exc:
+            log.warning("test marker of subscription %s: %s", sub.id, exc)
+            continue
+        flag = test_flag(obj)
+        if flag is None:
+            return done
+        async with svc.maker() as session:
+            row = await session.get(Subscription, sub.id)
+            if row is not None and row.test is None:
+                row.test = flag
+                await session.commit()
+                done += 1
+    return done

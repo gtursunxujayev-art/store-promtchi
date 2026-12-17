@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from .models import Order, WebhookEvent
-from .orders import apply_subscription, mark_closed, mark_paid, order_for_session
+from .orders import apply_subscription, mark_closed, mark_paid, note_test, order_for_session
 from .payments import webhook_ok
 
 log = logging.getLogger("store.hooks")
@@ -59,6 +59,7 @@ def register(app: FastAPI) -> None:
                 else:
                     order = await order_for_session(session, obj)
                     if order is not None:
+                        note_test(order, obj)
                         await mark_paid(
                             session,
                             order,

@@ -1,5 +1,6 @@
 """promtchi store: the FastAPI app (storefront, buyer accounts, payment webhooks, admin API)."""
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -17,6 +18,7 @@ from . import admin_api, hooks, web
 from .auth import LoginLimiter
 from .config import Settings, get_settings
 from .db import make_engine, make_sessionmaker
+from .orders import resolve_unknown_tests
 from .payments import PaymentClient
 
 log = logging.getLogger("store")
@@ -51,9 +53,24 @@ def create_app(settings: Settings | None = None, http: httpx.AsyncClient | None 
     if not settings.session_secret.get_secret_value():
         log.warning("SESSION_SECRET is not set: buyer sign-in is off until it is")
 
+    async def test_marker_loop() -> None:
+        """Hourly: learn from the payment service which paid orders were test payments."""
+        await asyncio.sleep(20)
+        while True:
+            try:
+                n = await resolve_unknown_tests(services)
+                if n:
+                    log.info("test marker learned for %s orders/subscriptions", n)
+            except Exception:  # never let this loop die
+                log.exception("test marker check failed")
+            await asyncio.sleep(3600)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        task = asyncio.create_task(test_marker_loop()) if settings.payments_ready else None
         yield
+        if task is not None:
+            task.cancel()
         await services.payments.aclose()
         await engine.dispose()
 

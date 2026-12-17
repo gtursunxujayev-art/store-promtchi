@@ -468,3 +468,72 @@ def test_russian_pages_use_russian(client):
     page = client.get("/ru/").text
     assert "Промпты ChatGPT" in page and 'lang="ru"' in page
     assert re.search(r'href="/ru/p/chatgpt-prompts"', page)
+
+
+def buy(client, slug: str = "chatgpt-prompts") -> int:
+    r = post(client, f"/buy/{slug}")
+    assert r.status_code == 303
+    return int(r.headers["location"].rsplit("cs_", 1)[1])
+
+
+def test_test_payments_are_kept_out_of_money_totals(client, fake):
+    make_product(client)
+    make_product(client, slug="claude-skills", name_uz="Claude skillari", price_uzs=99000)
+    make_plan(client, [])
+    register(client)
+    # a real purchase and a test purchase (the payment service marks it `test`)
+    for n, slug, test in ((1, "chatgpt-prompts", False), (2, "claude-skills", True)):
+        assert buy(client, slug) == n
+        send_event(
+            client,
+            "checkout.completed",
+            {
+                "object": "checkout_session",
+                "id": f"cs_{n}",
+                "mode": "payment",
+                "status": "completed",
+                "payment_id": f"pay_{n}",
+                "test": test,
+            },
+        )
+    post(client, "/plans/pro/subscribe", {"consent": "1"})
+    send_event(
+        client,
+        "subscription.activated",
+        {**fake.subs["sub_3"], "status": "active", "current_period_end": future(), "test": True},
+    )
+    # test buyers still get what they paid for
+    assert client.get("/library/claude-skills").status_code == 200
+    o = admin(client, "GET", "/api/admin/overview")
+    assert o["revenue_uzs"] == 49000 and o["revenue_30d_uzs"] == 49000 and o["orders_30d"] == 1
+    assert o["subscriptions_open"] == 0 and o["monthly_recurring_uzs"] == 0
+    assert o["test"] == {"orders": 1, "orders_uzs": 99000, "subscriptions_open": 1}
+    orders = {x["id"]: x for x in admin(client, "GET", "/api/admin/orders")}
+    assert orders[1]["test"] is False and orders[2]["test"] is True
+    assert admin(client, "GET", "/api/admin/subscriptions")[0]["test"] is True
+    assert admin(client, "GET", "/api/admin/buyers")[0]["spent_uzs"] == 49000
+    sold = {p["slug"]: p["sold"] for p in admin(client, "GET", "/api/admin/products")}
+    assert sold == {"chatgpt-prompts": 1, "claude-skills": 0}
+    assert admin(client, "GET", "/api/admin/plans")[0]["subscribers"] == 0
+
+
+def test_unknown_test_marker_is_asked_again(client, fake):
+    from store.orders import resolve_unknown_tests
+
+    make_product(client)
+    register(client)
+    buy(client)
+    # paid while the payment service did not report `test` yet
+    send_event(
+        client,
+        "checkout.completed",
+        {"object": "checkout_session", "id": "cs_1", "mode": "payment", "status": "completed"},
+    )
+    assert admin(client, "GET", "/api/admin/orders/1")["test"] is None
+    svc = client.app.state.services  # run on the app's own event loop (asyncpg needs that)
+    fake.sessions["cs_1"]["status"] = "completed"
+    assert client.portal.call(resolve_unknown_tests, svc) == 0  # still not reported: left unknown
+    fake.sessions["cs_1"]["test"] = True
+    assert client.portal.call(resolve_unknown_tests, svc) == 1
+    assert admin(client, "GET", "/api/admin/orders/1")["test"] is True
+    assert admin(client, "GET", "/api/admin/overview")["revenue_uzs"] == 0
