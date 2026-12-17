@@ -157,12 +157,16 @@ async def resolve_unknown_tests(svc: Any, limit: int = 100) -> int:
                     Order.status.in_(("paid", "refunded")),
                     Order.checkout_session_id.is_not(None),
                 )
+                .order_by(Order.id.desc())
                 .limit(limit)
             )
         ).all()
         subs = (
             await session.scalars(
-                select(Subscription).where(Subscription.test.is_(None)).limit(limit)
+                select(Subscription)
+                .where(Subscription.test.is_(None))
+                .order_by(Subscription.created_at.desc())
+                .limit(limit)
             )
         ).all()
     for order in orders:
@@ -173,7 +177,7 @@ async def resolve_unknown_tests(svc: Any, limit: int = 100) -> int:
             continue
         flag = test_flag(cs)
         if flag is None:
-            return done  # the payment service does not report it (yet): try later
+            continue  # not reported for this one (yet): try it again next run
         async with svc.maker() as session:
             row = await session.get(Order, order.id)
             if row is not None and row.test is None:
@@ -188,7 +192,7 @@ async def resolve_unknown_tests(svc: Any, limit: int = 100) -> int:
             continue
         flag = test_flag(obj)
         if flag is None:
-            return done
+            continue
         async with svc.maker() as session:
             row = await session.get(Subscription, sub.id)
             if row is not None and row.test is None:

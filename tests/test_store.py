@@ -537,3 +537,30 @@ def test_unknown_test_marker_is_asked_again(client, fake):
     assert client.portal.call(resolve_unknown_tests, svc) == 1
     assert admin(client, "GET", "/api/admin/orders/1")["test"] is True
     assert admin(client, "GET", "/api/admin/overview")["revenue_uzs"] == 0
+
+
+def test_one_unanswered_order_does_not_hold_up_the_rest(client, fake):
+    from store.orders import resolve_unknown_tests
+
+    make_product(client)
+    make_product(client, slug="claude-skills", name_uz="Claude skillari", price_uzs=99000)
+    register(client)
+    for n, slug in ((1, "chatgpt-prompts"), (2, "claude-skills")):
+        assert buy(client, slug) == n
+        send_event(
+            client,
+            "checkout.completed",
+            {
+                "object": "checkout_session",
+                "id": f"cs_{n}",
+                "mode": "payment",
+                "status": "completed",
+            },
+        )
+        fake.sessions[f"cs_{n}"]["status"] = "completed"
+    # the payment service answers for the second order only
+    fake.sessions["cs_2"]["test"] = True
+    svc = client.app.state.services
+    assert client.portal.call(resolve_unknown_tests, svc) == 1
+    assert admin(client, "GET", "/api/admin/orders/1")["test"] is None
+    assert admin(client, "GET", "/api/admin/orders/2")["test"] is True
