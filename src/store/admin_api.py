@@ -44,6 +44,14 @@ Fulfillment = Literal["new", "packing", "shipped", "delivered", "canceled"]
 SETTINGS = ("delivery_fee_uzs", "delivery_note_uz", "delivery_note_ru")
 
 
+# Money and counts leave out test payments (paid with the payment service's test keys).
+REAL_ORDER = Order.test.is_not(True)
+
+
+def real(sub: Subscription) -> bool:
+    return sub.test is not True
+
+
 def require_admin(request: Request) -> None:
     key = request.app.state.services.settings.admin_api_key.get_secret_value()
     given = request.headers.get("authorization", "")
@@ -300,6 +308,7 @@ def order_out(o: Order, buyer: Buyer | None, items: list[OrderItem]) -> dict[str
         "fulfillment": o.fulfillment,
         "tracking": o.tracking,
         "admin_note": o.admin_note,
+        "test": o.test,
         "created_at": _iso(o.created_at),
         "paid_at": _iso(o.paid_at),
     }
@@ -322,6 +331,7 @@ def sub_out(s: Subscription, buyer: Buyer | None, plan: Plan | None) -> dict[str
         "amount_uzs": s.amount_uzs,
         "current_period_end": _iso(s.current_period_end),
         "canceled_at": _iso(s.canceled_at),
+        "test": s.test,
         "created_at": _iso(s.created_at),
     }
 
@@ -363,7 +373,7 @@ def register(app: FastAPI) -> None:
                     )
                 ).all()
             )
-            paid = Order.status == "paid"
+            paid = (Order.status == "paid") & REAL_ORDER
             revenue_all = await session.scalar(
                 select(func.coalesce(func.sum(Order.total_uzs), 0)).where(paid)
             )
@@ -378,7 +388,9 @@ def register(app: FastAPI) -> None:
             to_ship = await session.scalar(
                 select(func.count()).where(paid, Order.fulfillment.in_(("new", "packing")))
             )
-            subs = (await session.scalars(select(Subscription))).all()
+            all_subs = (await session.scalars(select(Subscription))).all()
+            subs = [x for x in all_subs if real(x)]
+            test_paid = (Order.status == "paid") & Order.test.is_(True)
             open_subs = [x for x in subs if sub_open(x)]
             renewing = [x for x in subs if x.status in ("active", "past_due")]
             return {
@@ -391,6 +403,14 @@ def register(app: FastAPI) -> None:
                 "subscriptions_open": len(open_subs),
                 "monthly_recurring_uzs": sum(x.amount_uzs or 0 for x in renewing),
                 "past_due": sum(1 for x in subs if x.status == "past_due"),
+                # Test payments, shown apart and never added to the money above.
+                "test": {
+                    "orders": await session.scalar(select(func.count()).where(test_paid)),
+                    "orders_uzs": await session.scalar(
+                        select(func.coalesce(func.sum(Order.total_uzs), 0)).where(test_paid)
+                    ),
+                    "subscriptions_open": sum(1 for x in all_subs if not real(x) and sub_open(x)),
+                },
             }
 
     # Categories
@@ -554,7 +574,7 @@ def register(app: FastAPI) -> None:
         out["sold"] = await session.scalar(
             select(func.coalesce(func.sum(OrderItem.qty), 0))
             .join(Order, Order.id == OrderItem.order_id)
-            .where(OrderItem.product_id == p.id, Order.status == "paid")
+            .where(OrderItem.product_id == p.id, Order.status == "paid", REAL_ORDER)
         )
         return out
 
@@ -601,7 +621,7 @@ def register(app: FastAPI) -> None:
                     await session.execute(
                         select(OrderItem.product_id, func.sum(OrderItem.qty))
                         .join(Order, Order.id == OrderItem.order_id)
-                        .where(Order.status == "paid")
+                        .where(Order.status == "paid", REAL_ORDER)
                         .group_by(OrderItem.product_id)
                     )
                 ).all()
@@ -797,7 +817,7 @@ def register(app: FastAPI) -> None:
         subs = (
             await session.scalars(select(Subscription).where(Subscription.plan_id == p.id))
         ).all()
-        return plan_out(p, ids, sum(1 for x in subs if sub_open(x)))
+        return plan_out(p, ids, sum(1 for x in subs if sub_open(x) and real(x)))
 
     async def apply_plan(session: AsyncSession, p: Plan, data: dict[str, Any]) -> None:
         if data.get("slug") is not None:
@@ -953,7 +973,7 @@ def register(app: FastAPI) -> None:
                 (
                     await session.execute(
                         select(Order.buyer_id, func.sum(Order.total_uzs))
-                        .where(Order.status == "paid")
+                        .where(Order.status == "paid", REAL_ORDER)
                         .group_by(Order.buyer_id)
                     )
                 ).all()

@@ -207,6 +207,9 @@ class Order(Base):
     fulfillment: Mapped[str | None] = mapped_column(String(16))
     tracking: Mapped[str | None] = mapped_column(String(200))
     admin_note: Mapped[str | None] = mapped_column(Text)
+    # Paid with the payment service's test keys (no real money). None: not known yet; the
+    # payment service is asked again until it says. Test orders are left out of money totals.
+    test: Mapped[bool | None] = mapped_column(Boolean)
     created_at: Mapped[datetime] = _ts()
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = _ts(onupdate=utcnow)
@@ -275,6 +278,8 @@ class Subscription(Base):
     amount_uzs: Mapped[int | None] = mapped_column(BigInteger)
     current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     canceled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Paid with test keys, as the payment service reports it; None: not known yet.
+    test: Mapped[bool | None] = mapped_column(Boolean)
     created_at: Mapped[datetime] = _ts()
     updated_at: Mapped[datetime] = _ts(onupdate=utcnow)
 
