@@ -1,5 +1,6 @@
 """Who may open what. Never stored: read from paid orders and live subscriptions each time,
-so a refund or an ended subscription closes access with nothing else to update."""
+so a refund or an ended subscription closes access with nothing else to update. Orders and
+subscriptions paid with the payment service's test keys (`test`) open nothing."""
 
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -22,7 +23,11 @@ def as_utc(value: datetime | None) -> datetime | None:
 
 
 def sub_open(sub: Subscription, now: datetime | None = None) -> bool:
-    """Same rule as the payment service: paid at least once and the period has not ended."""
+    """Same rule as the payment service: paid at least once and the period has not ended.
+    Never when paid with the payment service's test keys (no real money): since the switch to
+    real Atmos keys (2026-12-20) test payments open nothing."""
+    if sub.test is True:
+        return False
     end = as_utc(sub.current_period_end)
     return sub.status not in NO_ACCESS and end is not None and end > (now or utcnow())
 
@@ -59,7 +64,11 @@ async def access_for(session: AsyncSession, buyer_id: int | None) -> Access:
             await session.scalars(
                 select(OrderItem.product_id)
                 .join(Order, Order.id == OrderItem.order_id)
-                .where(Order.buyer_id == buyer_id, Order.status == "paid")
+                .where(
+                    Order.buyer_id == buyer_id,
+                    Order.status == "paid",
+                    Order.test.is_not(True),  # a test payment opens nothing
+                )
             )
         ).all()
     )
