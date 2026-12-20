@@ -502,12 +502,13 @@ def test_test_payments_are_kept_out_of_money_totals(client, fake):
         "subscription.activated",
         {**fake.subs["sub_3"], "status": "active", "current_period_end": future(), "test": True},
     )
-    # test buyers still get what they paid for
-    assert client.get("/library/claude-skills").status_code == 200
+    # payments are real now: a test purchase or test subscription opens nothing
+    assert client.get("/library/claude-skills").status_code == 403
+    assert client.get("/library/chatgpt-prompts").status_code == 200
     o = admin(client, "GET", "/api/admin/overview")
     assert o["revenue_uzs"] == 49000 and o["revenue_30d_uzs"] == 49000 and o["orders_30d"] == 1
     assert o["subscriptions_open"] == 0 and o["monthly_recurring_uzs"] == 0
-    assert o["test"] == {"orders": 1, "orders_uzs": 99000, "subscriptions_open": 1}
+    assert o["test"] == {"orders": 1, "orders_uzs": 99000, "subscriptions_open": 0}
     orders = {x["id"]: x for x in admin(client, "GET", "/api/admin/orders")}
     assert orders[1]["test"] is False and orders[2]["test"] is True
     assert admin(client, "GET", "/api/admin/subscriptions")[0]["test"] is True
