@@ -102,6 +102,10 @@ class Product(Base):
     # Physical products without variants: pieces left (None = not counted).
     stock: Mapped[int | None] = mapped_column(Integer)
     cover_file_id: Mapped[str | None] = mapped_column(ForeignKey("files.id", ondelete="SET NULL"))
+    # Tax classifier code on the receipt (17 digits) and its package code. None: the code of
+    # the product's kind (mxik.py); merch has none, so it needs its own before it can be sold.
+    mxik_code: Mapped[str | None] = mapped_column(String(17))
+    package_code: Mapped[str | None] = mapped_column(String(20))
     sort: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = _ts()
     updated_at: Mapped[datetime] = _ts(onupdate=utcnow)

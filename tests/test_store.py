@@ -1,7 +1,7 @@
 import re
 from datetime import UTC, datetime, timedelta
 
-from .conftest import admin, make_product, post, register, send_event, upload
+from .conftest import ADMIN_KEY, admin, make_product, post, register, send_event, upload
 
 PDF = b"%PDF-1.4 prompt pack " + bytes(range(256)) * 9  # several 1 KB chunks
 
@@ -201,7 +201,12 @@ def test_cart_and_merch_with_stock(client, fake):
         client,
         "PUT",
         "/api/admin/settings",
-        json={"delivery_fee_uzs": 30000, "delivery_note_uz": "Toşkent böyiça 1 kun"},
+        json={
+            "delivery_fee_uzs": 30000,
+            "delivery_note_uz": "Toşkent böyiça 1 kun",
+            "delivery_mxik_code": "22222222222",
+            "delivery_package_code": "1000002",
+        },
     )
     post(client, "/cart/add", {"product": str(merch["id"]), "variant": str(m_id), "qty": "2"})
     post(client, "/cart/add", {"product": str(digital["id"])})
@@ -226,6 +231,13 @@ def test_cart_and_merch_with_stock(client, fake):
     assert r.headers["location"].startswith("https://payment.test/pay/")
     body = fake.calls[-1][2]
     assert body["amount"] == (250000 * 2 + 49000 + 30000) * 100
+    # One receipt line per item and the delivery, each with its tax code; they add up.
+    assert [(i["mxik_code"], i["amount"], i["quantity"]) for i in body["receipt_items"]] == [
+        ("11111111111000000", 250000 * 2 * 100, 2),
+        ("10399001001000000", 49000 * 100, 1),
+        ("22222222222000000", 30000 * 100, 1),
+    ]
+    assert sum(i["amount"] for i in body["receipt_items"]) == body["amount"]
     send_event(
         client,
         "payment.succeeded",
@@ -565,3 +577,63 @@ def test_one_unanswered_order_does_not_hold_up_the_rest(client, fake):
     assert client.portal.call(resolve_unknown_tests, svc) == 1
     assert admin(client, "GET", "/api/admin/orders/1")["test"] is None
     assert admin(client, "GET", "/api/admin/orders/2")["test"] is True
+
+
+def test_every_sale_carries_its_kind_mxik(client, fake):
+    """A prompt PDF goes out as 10399001001, a course as 10399002001 (checked on tasnif)."""
+    pdf = make_product(client)
+    course = make_product(
+        client, slug="ai-kurs", kind="course", name_uz="AI kurs", price_uzs=300000
+    )
+    assert pdf["receipt_mxik_code"] == "10399001001000000"
+    assert course["receipt_mxik_code"] == "10399002001000000"
+    register(client)
+    post(client, "/cart/add", {"product": str(pdf["id"])})
+    post(client, "/cart/add", {"product": str(course["id"])})
+    r = post(client, "/checkout")
+    assert r.headers["location"].startswith("https://payment.test/pay/")
+    lines = fake.calls[-1][2]["receipt_items"]
+    assert [(i["mxik_code"], i["package_code"]) for i in lines] == [
+        ("10399001001000000", "1501338"),
+        ("10399002001000000", "1545637"),
+    ]
+
+
+def test_product_without_mxik_cannot_be_sold(client, fake):
+    # Merch has no code of its kind: it cannot go on sale without one.
+    r = client.post(
+        "/api/admin/products",
+        headers={"Authorization": f"Bearer {ADMIN_KEY}"},
+        json={
+            "slug": "cap",
+            "kind": "physical",
+            "name_uz": "Kepka",
+            "price_uzs": 90000,
+            "status": "live",
+        },
+    )
+    assert r.status_code == 422 and "MXIK" in r.text
+    # A bad code is refused, and a code we have not checked needs its package code.
+    for bad in ({"mxik_code": "123"}, {"mxik_code": "33333333333"}):
+        r = client.post(
+            "/api/admin/products",
+            headers={"Authorization": f"Bearer {ADMIN_KEY}"},
+            json={"slug": "cap2", "kind": "digital", "name_uz": "X", "price_uzs": 1, **bad},
+        )
+        assert r.status_code == 422, r.text
+    # One put on sale before this rule (no code) is refused at checkout: no receipt, no sale.
+    cap = make_product(client, slug="cap", kind="physical", name_uz="Kepka", price_uzs=90000)
+    admin(client, "PATCH", f"/api/admin/products/{cap['id']}", json={"mxik_code": ""})
+    calls = len(fake.calls)
+    register(client)
+    post(client, "/cart/add", {"product": str(cap["id"])})
+    ship = {
+        "ship_name": "Aziz",
+        "ship_phone": "901234567",
+        "ship_region": "Toşkent",
+        "ship_address": "Çilonzor 1",
+    }
+    r = post(client, "/checkout", ship)
+    assert r.headers["location"] == "/cart?err=err_mxik"
+    assert len(fake.calls) == calls
+    assert "soliq kodi" in client.get("/cart?err=err_mxik").text
