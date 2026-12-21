@@ -197,6 +197,9 @@ def make_product(client: TestClient, **kw: Any) -> dict:
         "status": "live",
     }
     body.update(kw)
+    if body["kind"] == "physical" and "mxik_code" not in body:
+        # Merch has no agreed code; tests give it a made-up one with its package code.
+        body.update(mxik_code="11111111111", package_code="1000001")
     return admin(client, "POST", "/api/admin/products", json=body)
 
 

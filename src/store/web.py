@@ -21,7 +21,7 @@ from markupsafe import Markup, escape
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import auth, files, legal
+from . import auth, files, legal, mxik
 from .access import Access, access_for, as_utc, plans_with_product, sub_open
 from .i18n import LANGS, t
 from .models import (
@@ -417,8 +417,11 @@ def add_line(cart: list[dict[str, int]], pid: int, vid: int | None, qty: int) ->
 # Payment hand-off
 
 
-async def start_payment(request: Request, ctx: Ctx, session: AsyncSession, order: Order) -> str:
-    """Open the payment page for `order` and return its address."""
+async def start_payment(
+    request: Request, ctx: Ctx, session: AsyncSession, order: Order, receipt: list[dict]
+) -> str:
+    """Open the payment page for `order` and return its address. `receipt` holds its fiscal
+    receipt lines, one per item, each with its MXIK code."""
     svc = services(request)
     s = svc.settings
     buyer = ctx.buyer
@@ -435,6 +438,7 @@ async def start_payment(request: Request, ctx: Ctx, session: AsyncSession, order
         {
             "mode": "payment",
             "amount": order.total_uzs * 100,
+            "receipt_items": receipt,
             "description": f"promtchi store #{order.id}",
             "customer": customer,
             "client_reference_id": f"order-{order.id}",
@@ -452,6 +456,47 @@ async def start_payment(request: Request, ctx: Ctx, session: AsyncSession, order
     return str(cs.get("url"))
 
 
+async def receipt_lines(
+    session: AsyncSession, lines_: list[Line], fee: int
+) -> list[dict[str, Any]] | None:
+    """One fiscal receipt line per paid item (and the delivery fee), each with its MXIK and
+    package code, amounts in tiyin. None when any of them has no code: it may not be sold."""
+    out: list[dict[str, Any]] = []
+    for ln in lines_:
+        if ln.total <= 0:
+            continue
+        code = mxik.for_product(ln.product)
+        if code is None:
+            return None
+        name = loc(ln.product, "name", "uz")
+        if ln.variant is not None:
+            name = f"{name} ({ln.variant.name})"
+        out.append(
+            {
+                "name": name[:255],
+                "amount": ln.total * 100,
+                "mxik_code": code[0],
+                "package_code": code[1],
+                "quantity": ln.qty,
+            }
+        )
+    if fee > 0:
+        code = await setting(session, "delivery_mxik_code", "")
+        package = await setting(session, "delivery_package_code", "")
+        if not code or not package:
+            return None
+        out.append(
+            {
+                "name": "Yetkazib beriş",
+                "amount": fee * 100,
+                "mxik_code": code,
+                "package_code": package,
+                "quantity": 1,
+            }
+        )
+    return out
+
+
 async def place_order(
     request: Request, ctx: Ctx, session: AsyncSession, lines_: list[Line], ship: dict | None
 ) -> Response:
@@ -466,6 +511,10 @@ async def place_order(
     fee = await delivery_fee(session) if needs_delivery else 0
     if items_total + fee > 0 and not services(request).settings.payments_ready:
         return redirect(ctx.url("/cart") + "?err=payments_off")
+    receipt = await receipt_lines(session, todo, fee)
+    if receipt is None:
+        # Something in the cart has no tax (MXIK) code: no receipt, so no sale.
+        return redirect(ctx.url("/cart") + "?err=err_mxik")
     order = Order(
         buyer_id=buyer.id,
         status="pending",
@@ -496,7 +545,7 @@ async def place_order(
         return redirect(ctx.url(f"/orders/{order.id}"))
     await session.commit()
     try:
-        url = await start_payment(request, ctx, session, order)
+        url = await start_payment(request, ctx, session, order, receipt)
     except PaymentError:
         order.status = "failed"
         await session.commit()

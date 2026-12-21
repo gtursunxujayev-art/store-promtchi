@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import auth, files
+from . import auth, files, mxik
 from .access import sub_open
 from .models import (
     AuditLog,
@@ -41,7 +41,13 @@ SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,78}[a-z0-9]$")
 Kind = Literal["digital", "course", "physical"]
 Status = Literal["draft", "live", "hidden", "archived"]
 Fulfillment = Literal["new", "packing", "shipped", "delivered", "canceled"]
-SETTINGS = ("delivery_fee_uzs", "delivery_note_uz", "delivery_note_ru")
+SETTINGS = (
+    "delivery_fee_uzs",
+    "delivery_note_uz",
+    "delivery_note_ru",
+    "delivery_mxik_code",
+    "delivery_package_code",
+)
 
 
 # Money and counts leave out test payments (paid with the payment service's test keys).
@@ -104,6 +110,9 @@ class ProductBase(BaseModel):
     stock: int | None = Field(default=None, ge=0)
     cover_file_id: str | None = None
     sort: int | None = None
+    # Tax classifier code (11 or 17 digits) and its package code; empty: the kind's code.
+    mxik_code: str | None = Field(default=None, max_length=32)
+    package_code: str | None = Field(default=None, max_length=32)
 
 
 class ProductIn(ProductBase):
@@ -216,6 +225,8 @@ class SettingsIn(BaseModel):
     delivery_fee_uzs: int | None = Field(default=None, ge=0, le=100_000_000)
     delivery_note_uz: str | None = Field(default=None, max_length=1000)
     delivery_note_ru: str | None = Field(default=None, max_length=1000)
+    delivery_mxik_code: str | None = Field(default=None, max_length=32)
+    delivery_package_code: str | None = Field(default=None, max_length=32)
 
 
 # Output
@@ -234,12 +245,16 @@ def category_out(c: Category) -> dict[str, Any]:
 
 PRODUCT_FIELDS = (
     "slug kind category_id status name_uz name_ru summary_uz summary_ru description_uz "
-    "description_ru features_uz features_ru price_uzs old_price_uzs stock cover_file_id sort"
+    "description_ru features_uz features_ru price_uzs old_price_uzs stock cover_file_id sort "
+    "mxik_code package_code"
 ).split()
 
 
 def product_out(p: Product) -> dict[str, Any]:
     out = {"id": p.id, **{f: getattr(p, f) for f in PRODUCT_FIELDS}}
+    # The code its sales carry (its own or its kind's); None: it cannot be sold yet.
+    receipt = mxik.for_product(p)
+    out["receipt_mxik_code"] = receipt[0] if receipt else None
     out.update(created_at=_iso(p.created_at), updated_at=_iso(p.updated_at))
     return out
 
@@ -579,6 +594,7 @@ def register(app: FastAPI) -> None:
         return out
 
     async def apply_product(session: AsyncSession, p: Product, data: dict[str, Any]) -> None:
+        going_live = data.get("status") == "live"
         if "slug" in data and data["slug"] is not None:
             slug = check_slug(data["slug"])
             other = await session.scalar(select(Product.id).where(Product.slug == slug))
@@ -589,6 +605,13 @@ def register(app: FastAPI) -> None:
             await get_or_404(session, Category, data["category_id"], "category")
         if data.get("cover_file_id"):
             await ready_file(session, data["cover_file_id"], public=True)
+        if "mxik_code" in data or "package_code" in data:
+            code = data.pop("mxik_code", p.mxik_code)
+            package = data.pop("package_code", None)
+            try:
+                p.mxik_code, p.package_code = mxik.checked(code, package)
+            except mxik.MxikError as exc:
+                raise HTTPException(422, str(exc)) from None
         for k, v in data.items():
             if k == "slug":
                 continue
@@ -601,6 +624,12 @@ def register(app: FastAPI) -> None:
             setattr(p, k, v)
         if p.kind != "physical":
             p.stock = None
+        if going_live and p.price_uzs > 0 and mxik.for_product(p) is None:
+            raise HTTPException(
+                422,
+                "Bu mahsulotni sotuvga çiqarib bölmaydi: unga MXIK (soliq) kodi kerak "
+                "(tasnif.soliq.uz dan kod va qadoq kodi).",
+            )
 
     @app.get("/api/admin/products", dependencies=admin)
     async def list_products(s: Svc, status: str = "", kind: str = "", q: str = ""):
@@ -1042,12 +1071,26 @@ def register(app: FastAPI) -> None:
                 "delivery_fee_uzs": int(fee) if fee.isdigit() else 0,
                 "delivery_note_uz": rows.get("delivery_note_uz", ""),
                 "delivery_note_ru": rows.get("delivery_note_ru", ""),
+                "delivery_mxik_code": rows.get("delivery_mxik_code", ""),
+                "delivery_package_code": rows.get("delivery_package_code", ""),
             }
 
     @app.put("/api/admin/settings", dependencies=admin)
     async def put_settings(s: Svc, body: SettingsIn):
+        values = body.model_dump(exclude_unset=True)
+        if values.get("delivery_mxik_code") is not None:
+            try:
+                code, package = mxik.checked(
+                    values["delivery_mxik_code"], values.get("delivery_package_code")
+                )
+            except mxik.MxikError as exc:
+                raise HTTPException(422, str(exc)) from None
+            values["delivery_mxik_code"], values["delivery_package_code"] = (
+                code or "",
+                package or "",
+            )
         async with s.maker() as session:
-            for k, v in body.model_dump(exclude_unset=True).items():
+            for k, v in values.items():
                 if k not in SETTINGS or v is None:
                     continue
                 row = await session.get(Setting, k)
